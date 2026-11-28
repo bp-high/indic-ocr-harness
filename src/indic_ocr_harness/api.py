@@ -190,8 +190,9 @@ class Harness:
             config=cfg,
             flags=out.flags or {},
             harvested_dates=out.harvested_dates or {},
-            recognizer_seconds=sum(recognizer_seconds(tr) for tr in out.traces.values()),
+            recognizer_seconds=sum(recognizer_seconds(tr) for tr in [*out.traces.values(), out.page_read] if tr),
             wall_seconds=time.time() - t,
+            page_read=out.page_read,
         )
 
     def read_many(self, images: Iterable[ImageInput], **kwargs: Any) -> Iterator[PageResult]:

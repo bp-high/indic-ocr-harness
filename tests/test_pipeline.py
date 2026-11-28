@@ -130,3 +130,61 @@ def test_layout_must_match_the_image():
     h, _ = make(lambda p, s, b: "x")
     with pytest.raises(ValueError, match="layout is for"):
         h.read(np.full((100, 100, 3), 255, np.uint8), layout=layout([TEXT_BLOCK]))
+
+
+PAGE_PROMPT = "Read and transcribe all text on this page."
+
+
+class LoopingPageRecognizer(ScriptedRecognizer):
+    """Whole-page reads (``PAGE_PROMPT``) run to the token cap in a loop; crop reads end normally."""
+
+    def _run(self, idx, items, keys, max_new, ban):
+        super()._run(idx, items, keys, max_new, ban)
+        for i in idx:
+            if items[i][1] == PAGE_PROMPT:
+                self.cache[keys[i]] = dict(self.cache[keys[i]], hit=True, loop=True, ntok=max_new)
+
+
+def test_page_first_keeps_a_whole_page_read_that_ends_normally():
+    from indic_ocr_harness import PageFirstConfig
+
+    cfg = HarnessConfig(page_first=PageFirstConfig(prompt=PAGE_PROMPT, clamp=False))
+    h, rec = make(lambda p, s, b: "पूरा पन्ना" if p == PAGE_PROMPT else "?", cfg)
+    page = h.read(page_image(), layout=layout([HEADER, TEXT_BLOCK, TABLE]))
+    assert rec.calls == [(PAGE_PROMPT, (W, H), None)]  # one read, the page at full resolution, no block reads
+    assert page.text == "पूरा पन्ना"
+    assert page.page_read["accepted"] and page.page_read["mode"] == "page_first"
+    assert all(b.text == "" and b.trace is None for b in page.blocks)
+    assert page.to_record()["prep"]["page_read"]["accepted"]
+
+
+def test_page_first_falls_back_to_the_blocks_when_the_page_read_loops():
+    from indic_ocr_harness import PageFirstConfig
+
+    cfg = HarnessConfig(page_first=PageFirstConfig(prompt=PAGE_PROMPT), vote=None, harvest_dates=False)
+    rec = LoopingPageRecognizer(
+        lambda p, s, b: "पन्ना पन्ना" if p == PAGE_PROMPT else "बैठक हुई" if p == TEXT_PROMPT else TABLE_HTML
+    )
+    h = Harness.from_parts(fake_runtime(), rec, cfg)
+    page = h.read(page_image(), layout=layout([TEXT_BLOCK, TABLE]))
+    assert rec.calls[0][0] == PAGE_PROMPT
+    assert page.page_read == dict(page.page_read, accepted=False, why="looped")
+    assert "बैठक हुई" in page.text and "पन्ना" not in page.text
+    assert page.blocks[0].trace is not None
+
+
+def test_page_first_is_off_by_default_and_checked():
+    from indic_ocr_harness import PageFirstConfig
+
+    assert HarnessConfig().page_first is None and HarnessConfig.plain().page_first is None
+    with pytest.raises(ValueError):
+        HarnessConfig(page_first=PageFirstConfig(max_new=0))
+
+
+def test_page_first_keeps_tables_that_repeat_their_headings():
+    from indic_ocr_harness import PageFirstConfig
+
+    two = TABLE_HTML + "\n\n" + TABLE_HTML
+    cfg = HarnessConfig(page_first=PageFirstConfig(prompt=PAGE_PROMPT))
+    h, _ = make(lambda p, s, b: two, cfg)
+    assert h.read(page_image(), layout=layout([TABLE])).text == two

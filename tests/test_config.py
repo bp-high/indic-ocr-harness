@@ -14,7 +14,7 @@ DEFAULT = {
     "strip_max_aspect": 8.0, "header_band": True, "split_verify": True,
     "table_text": True, "table_text_gated": True, "table_dup_aksharas": True,
     "latex_ban": True, "script_ban": True, "digit_ban": True, "script_reread_gate": True,
-    "vote": {"max_lp": -0.3, "pad": 24, "shift": 8, "max_blocks": 4},
+    "vote": {"max_lp": -0.3, "pad": 24, "shift": 8, "max_blocks": 4}, "page_first": None,
     "dedupe": True, "latex_plain": True, "harvest_dates": True, "harvest_year_window": False,
     "flags": True, "flags_cell_counts": True,
 }  # fmt: skip

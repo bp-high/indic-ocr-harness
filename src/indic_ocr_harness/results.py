@@ -52,6 +52,8 @@ class PageResult:
         harvested_dates: header/footer dates added to the text, by block kind.
         recognizer_seconds: recognizer time of every read the page used (cached reads count their original time).
         wall_seconds: wall time of this call.
+        page_read: with ``page_first``, the trace of the whole-page read (``accepted``: its text is the page text;
+            otherwise the blocks were read and ``why`` says what went wrong). None without ``page_first``.
     """
 
     image: str
@@ -64,6 +66,7 @@ class PageResult:
     harvested_dates: dict[str, list[str]] = field(default_factory=dict)
     recognizer_seconds: float = 0.0
     wall_seconds: float = 0.0
+    page_read: dict[str, Any] | None = None
 
     def to_record(self) -> dict[str, Any]:
         """A JSON-ready record of the page: text, timings, the config, blocks with their traces."""
@@ -72,6 +75,8 @@ class PageResult:
             prep["harvested_dates"] = self.harvested_dates
         if self.flags:
             prep["flags"] = self.flags
+        if self.page_read is not None:
+            prep["page_read"] = self.page_read
         return {
             "text": self.text,
             "sec": round(self.wall_seconds, 1),

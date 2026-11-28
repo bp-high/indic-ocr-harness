@@ -53,6 +53,24 @@ class VoteConfig:
 
 
 @dataclass(frozen=True)
+class PageFirstConfig:
+    """Read the whole page in one go first, and fall back to the block pipeline only when that read goes wrong.
+
+    The whole-page read is kept when it ends normally: it does not hit ``max_new``, loop or come out degenerate.
+    Otherwise the page goes through the block pipeline as usual and the failed read is kept in the trace. Meant for
+    recognizers that read whole pages better than small crops; Bodhan reads crops well and does not need it.
+    """
+
+    max_new: int = 6144
+    """Token cap of the whole-page read."""
+    prompt: str | None = None
+    """Prompt of the whole-page read (None: the model's text prompt)."""
+    clamp: bool = True
+    """Shrink the page to the model card's crop pixel budget, as for a block. False: pass the page at full
+    resolution, for recognizers that resize or tile images themselves."""
+
+
+@dataclass(frozen=True)
 class HarnessConfig:
     """One harness configuration. ``HarnessConfig()`` is the default; change fields with ``replace``.
 
@@ -101,6 +119,9 @@ class HarnessConfig:
 
     vote: VoteConfig | None = field(default_factory=VoteConfig)
 
+    page_first: PageFirstConfig | None = None
+    """Read the whole page first and use the block pipeline only as a fallback (off by default)."""
+
     # page-level post-processing
     dedupe: bool = True
     """Cut a passage the decoder wrote twice."""
@@ -119,6 +140,8 @@ class HarnessConfig:
             raise ValueError(f"script must be one of {sorted(SCRIPT_BASE)} or None, got {self.script!r}")
         if self.harness and self.script_ban and self.script is None:
             raise ValueError("script_ban needs a script")
+        if self.page_first is not None and self.page_first.max_new < 1:
+            raise ValueError("page_first.max_new must be >= 1")
         if self.vote is not None and self.vote.max_blocks < 0:
             raise ValueError("vote.max_blocks must be >= 0")
 

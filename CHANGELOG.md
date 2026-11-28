@@ -25,6 +25,14 @@ another Indic script give the same output as 0.1.0.
   - The recognizer still chooses between the re-read and the letter map.
   - No extra reads: only a scoring pass for each re-read now kept.
 - Set both fields to False for the 0.1.0 behaviour.
+- **Whole page first** (`page_first`, off by default).
+  - With `page_first=PageFirstConfig(...)` the whole page is read in one go, and the block pipeline runs only when
+    that read hits the token cap, loops or is degenerate. The failed read is kept in `PageResult.page_read`.
+  - For recognizers that read whole pages better than small crops. Bodhan reads crops well and does not need it.
+  - `PageFirstConfig`: `max_new` (token cap, 6144), `prompt` (default: the text prompt), `clamp` (False passes the
+    page at full resolution, for recognizers that resize images themselves).
+  - The page text gets the same clean-up as block text; a page with tables skips the repeat cut, since two tables can
+    share their headings.
 - **Fixed: the danda on non-Devanagari pages.**
   - Unicode encodes ।/॥ (U+0964/0965) once, in the Devanagari block, for every Brahmic script.
   - With `script` set to `beng`, `guru`, `gujr` or `orya`, `to_script` and `map_script` moved them to the unassigned

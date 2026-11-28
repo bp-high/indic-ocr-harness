@@ -11,7 +11,7 @@ repairs, votes, date harvesting). Built with IndicOCR from Bodhan AI / AI4Bharat
 
 from ._version import __version__
 from .api import Harness, load_image
-from .config import PLAIN, HarnessConfig, VoteConfig, ZoomConfig
+from .config import PLAIN, HarnessConfig, PageFirstConfig, VoteConfig, ZoomConfig
 from .errors import CacheMissError, HarnessError, IncompatibleEnvironmentError, ModelUnavailableError
 from .model.bodhan import ATTRIBUTION, DEFAULT_REPO, PINNED_REVISION
 from .model.cache import JsonFileCache, ReadCache
@@ -30,6 +30,7 @@ __all__ = [
     "IncompatibleEnvironmentError",
     "JsonFileCache",
     "ModelUnavailableError",
+    "PageFirstConfig",
     "PageResult",
     "ReadCache",
     "VoteConfig",

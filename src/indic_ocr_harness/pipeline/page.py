@@ -97,6 +97,7 @@ class PageOutput:
     traces: dict[int, Trace] = field(default_factory=dict)
     harvested_dates: dict[str, list[str]] | None = None
     flags: dict[str, list] | None = None
+    page_read: Trace | None = None
 
 
 class PageRun:
@@ -449,8 +450,45 @@ class PageRun:
         return new, dict(out, applied=n)
 
     # -- the page ------------------------------------------------------------------------------------------- #
+    def read_page(self) -> tuple[str | None, Trace]:
+        """``page_first``: read the whole page once -> (text, or None when the read hit the cap, looped or is
+        degenerate; trace)."""
+        pf, image = self.cfg.page_first, self.image
+        assert pf is not None
+        a = np.asarray(image)
+        img = self.prep(a) if pf.clamp else image
+        r = self.reader.read([(img, pf.prompt or self.text_prompt)], max_new=[pf.max_new])[0]
+        degen = self.cfg.degeneracy_check and degenerate(r["text"], "text")
+        tr: Trace = {"mode": "page_first", "pieces": [piece(r, a)], "accepted": not (r["hit"] or degen)}
+        if r["hit"] or degen:
+            tr["why"] = "looped" if r.get("loop") else "hit the token cap" if r["hit"] else "degenerate"
+            return None, tr
+        return r["text"], tr
+
+    def finish_text(self, text: str, table: bool = False) -> str:
+        """Page-level text clean-up of one block's (or the whole page's) text."""
+        cfg = self.cfg
+        if text and cfg.dedupe and not table:
+            text = cut_macro_repeat(text)
+        if text and cfg.script:
+            text = (map_script if cfg.script_map_fixed else to_script)(text, cfg.script)
+        if text and cfg.latex_plain:
+            text = latex_to_plain(text)
+        return text
+
     def run(self) -> PageOutput:
         cfg, rt, image = self.cfg, self.rt, self.image
+        page_read = None
+        if cfg.harness and cfg.page_first:
+            text, page_read = self.read_page()
+            if text is not None:
+                blocks = [b.copy() for b in self.layout.blocks]
+                for b in blocks:
+                    b.text = ""
+                md = self.finish_text(text, table="<table" in text)  # two tables can share their headings
+                return PageOutput(
+                    blocks=blocks, markdown=md, page_read=page_read, flags=page_flags([], md) if cfg.flags else None
+                )
         blocks = [b.copy() for b in self.layout.blocks]
         dedup = rt.DedupConfig()
         eligible = rt.resolve_nested_equations([b for b in blocks if rt.is_transcribed(b.label)], dedup)
@@ -501,16 +539,9 @@ class PageRun:
                     traces[b.order] = {"mode": "harvest_dates", "read": texts[0], "dates": dates_in(texts[0]), "pieces": pieces}
 
         for b in blocks:
-            if b.text is None:
-                b.text = ""
-            if b.text and cfg.dedupe and b.type != "Table":
-                b.text = cut_macro_repeat(b.text)
-            if b.text and cfg.script:
-                b.text = (map_script if cfg.script_map_fixed else to_script)(b.text, cfg.script)
-            if b.text and cfg.latex_plain:
-                b.text = latex_to_plain(b.text)
+            b.text = self.finish_text(b.text or "", table=b.type == "Table")
         md = rt.reconstruct(blocks)
-        out = PageOutput(blocks=blocks, markdown=md, traces=traces)
+        out = PageOutput(blocks=blocks, markdown=md, traces=traces, page_read=page_read)
         if cfg.harvest_dates:
             new = harvest_filter(md, harvested, year_window=cfg.harvest_year_window)
             out.markdown = "\n".join(
