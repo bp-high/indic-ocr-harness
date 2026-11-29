@@ -1,0 +1,23 @@
+# docker compose up --build   ->   http://127.0.0.1:8000
+#
+# Before the first run: accept the terms of both gated models on Hugging Face (bodhan-ai/indic-ocr,
+# bharatgenai/Patram1.5-7B) and export HF_TOKEN in this shell. The first read downloads the weights into the
+# `ocr-data` volume, and the first Patram read also builds its int8 weights there (~10 minutes).
+# Patram needs ~12 GB of memory: on Docker Desktop, raise Settings > Resources > Memory to at least 14 GB.
+services:
+  ocr:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: indic-ocr-harness:local
+    ports:
+      - "127.0.0.1:8000:8000"   # this computer only (see the Bodhan license note in docs/ENGINES.md)
+    environment:
+      - HF_TOKEN
+      - INDIC_OCR_THREADS
+    volumes:
+      - ocr-data:/data
+    restart: unless-stopped
+
+volumes:
+  ocr-data:
