@@ -151,11 +151,14 @@ def test_cancel_stops_a_patram_read(patram, monkeypatch):
     import indic_ocr_harness.patram as p
 
     monkeypatch.setattr(p, "PAGE_PROMPT", "SLOW")
-    with patram(harness=False) as ocr:
+    events = []
+    with patram(harness=False, on_event=events.append) as ocr:
         ocr.warm_up()
         threading.Timer(0.5, ocr.cancel).start()
         with pytest.raises(ReadCancelled):
             ocr.read(Image.new("RGB", (640, 480), "white"))
+        progress = [e for e in events if "tokens" in e]
+        assert progress and all(e["message"] == "decoding" for e in progress)  # replaces the last loading message
         monkeypatch.setattr(p, "PAGE_PROMPT", "after")
         assert ocr.read(Image.new("RGB", (640, 480), "white")).text == "read 640x480: after"
 

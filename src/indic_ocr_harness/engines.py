@@ -258,7 +258,7 @@ class OCR:
             on_log=lambda m: self._emit(stage="loading", message=m),
         )
         rec.cancel_event = self._cancel
-        rec.on_progress = lambda n: self._emit(stage="reading", tokens=n)
+        rec.on_progress = lambda n: self._emit(stage="reading", message="decoding", tokens=n)
         self._patram = rec
         if spec.harness:
             self._harness = Harness.from_parts(rt, rec, patram_config(), spec.device)  # type: ignore[arg-type]
