@@ -70,9 +70,15 @@ another Indic script give the same output as 0.1.0.
   - Patram's decoder (6.5B of 7.8B parameters) is quantised while its shards load. The result is written once to
     the data directory (9 GB, streamed to disk) and loaded from there afterwards.
   - Bodhan: new recognizer precision `dtype="int8"` (CLI `--precision int8`), with the decoder's linear layers in
-    int8. On our benchmark pages it reads as well as float32 and uses 15–30% less recognizer time:
-    - 25 handwritten paragraphs: 92.6% of characters right either way, with or without the harness;
-    - 8 field records, without the harness: 75.5% (float32 74.8%), with 74% of key details (float32 72%).
+    int8. On our 46 benchmark pages it read as well as float32 (characters right, float32 → int8):
+
+    | Pages | harness off | harness on |
+    |---|---|---|
+    | 25 handwritten paragraphs | 92.6% → 92.6% | 92.6% → 92.6% |
+    | 8 field records | 74.8% → 75.5% | 77.7% → 77.8% |
+    | 13 government records | 74.5% → 74.9% | 78.9% → 79.5% |
+
+    Key details captured were equal or slightly higher. Speed was not measured cleanly (the runs shared the CPU).
 - **The local app**: `indic-ocr-harness app` (extra `[app]`), a one-page UI on 127.0.0.1.
   - Upload a page, choose the model, the harness and the precision, and follow the read's progress. Cancel, compare,
     and download text, Markdown or JSON.
