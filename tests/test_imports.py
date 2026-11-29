@@ -10,6 +10,8 @@ MODULES = [
     "indic_ocr_harness.patram",
     "indic_ocr_harness.patram.client",
     "indic_ocr_harness.patram.env",
+    "indic_ocr_harness.app.jobs",
+    "indic_ocr_harness.app.server",
 ]
 
 

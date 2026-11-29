@@ -42,7 +42,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "build>=1.2", "twine>=5", "psutil>=5.9"]
+# the local web app (`indic-ocr-harness app`)
+app = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9", "psutil>=5.9"]
+dev = ["pytest>=8", "ruff>=0.6", "build>=1.2", "twine>=5", "httpx>=0.27", "fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9", "psutil>=5.9"]
 
 [project.scripts]
 indic-ocr-harness = "indic_ocr_harness.cli:main"
@@ -61,7 +63,7 @@ version = { attr = "indic_ocr_harness._version.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-indic_ocr_harness = ["py.typed", "patram/requirements.txt"]
+indic_ocr_harness = ["py.typed", "patram/requirements.txt", "app/static/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -69,6 +71,7 @@ addopts = "-ra"
 markers = [
     "model: needs the Bodhan snapshot (set INDIC_OCR_HARNESS_MODEL)",
     "patram: needs the Patram snapshot and environment (set INDIC_OCR_PATRAM_MODEL)",
+    "browser: drives the app in Chromium (needs playwright)",
 ]
 
 [tool.ruff]

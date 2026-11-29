@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indic OCR Bench</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #5d6677; --line: #e2e6ec;
+  --accent: #1660b8; --accent-ink: #ffffff; --soft: #eef4fc;
+  --ok: #1f7a3d; --warn: #9a5b00; --bad: #b3261e; --code: #f3f4f6;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151b; --panel: #1b2029; --ink: #e8ebf1; --muted: #9aa3b2; --line: #2c3340;
+    --accent: #6aa8f0; --accent-ink: #0b1220; --soft: #1d2a3b;
+    --ok: #5cc27e; --warn: #e3a74a; --bad: #f08079; --code: #151a22;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Devanagari", sans-serif; }
+header { padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel);
+  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+header h1 { font-size: 18px; margin: 0; }
+header .ver { color: var(--muted); font-size: 13px; }
+main { display: grid; grid-template-columns: 340px 1fr; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 12px; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 10px; }
+label.field { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 13px; }
+select, button, input[type=file] { font: inherit; }
+select { width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { text-align: center; padding: 7px 4px; cursor: pointer; border-right: 1px solid var(--line); }
+.seg label:last-of-type { border-right: 0; }
+.seg input:checked + label { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -3px; }
+.hint { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+.drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 16px; text-align: center; cursor: pointer; color: var(--muted); }
+.drop.over { border-color: var(--accent); background: var(--soft); }
+.drop img { max-width: 100%; max-height: 180px; display: block; margin: 8px auto 0; border-radius: 6px; }
+.btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; width: 100%; padding: 10px; margin-top: 16px; }
+.btn.primary:disabled { opacity: .55; cursor: not-allowed; }
+.btn.small { padding: 3px 9px; font-size: 13px; }
+.notice { border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 10px; }
+.notice.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--ink); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+.notice.bad { background: color-mix(in srgb, var(--bad) 12%, transparent); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); }
+code { background: var(--code); border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
+.jobs { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow: auto; }
+.job { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+.job.sel { border-color: var(--accent); background: var(--soft); }
+.job .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job .meta { color: var(--muted); font-size: 12.5px; grid-column: 1 / -1; }
+.pill { font-size: 12px; border-radius: 99px; padding: 1px 8px; border: 1px solid currentColor; align-self: start; }
+.pill.done { color: var(--ok); } .pill.failed { color: var(--bad); } .pill.running, .pill.queued { color: var(--accent); } .pill.cancelled { color: var(--muted); }
+.result { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; }
+@media (max-width: 1100px) { .result { grid-template-columns: 1fr; } }
+.result img { width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+.tabs { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.tabs button[aria-selected=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+pre.out { white-space: pre-wrap; word-break: break-word; background: var(--code); border-radius: 8px; padding: 12px; margin: 0;
+  max-height: 70vh; overflow: auto; font: 14.5px/1.6 "Noto Sans Devanagari", "Noto Sans Bengali", system-ui, sans-serif; }
+table.blocks { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.blocks th, table.blocks td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
+.kv { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin: 6px 0 10px; }
+.kv b { color: var(--ink); font-weight: 600; }
+.progress { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 6px; grid-column: 1 / -1; }
+.progress > div { height: 100%; width: 30%; background: var(--accent); animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .progress > div { animation: none; width: 100%; opacity: .5; } }
+.empty { color: var(--muted); text-align: center; padding: 30px 10px; }
+footer { color: var(--muted); font-size: 12.5px; padding: 8px 20px 24px; max-width: 1400px; margin: 0 auto; }
+.row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Indic OCR Bench</h1>
+  <span class="ver" id="ver"></span>
+  <span class="ver">Bodhan and Patram, with or without the harness, on this computer</span>
+</header>
+<main>
+  <section class="card" aria-labelledby="new-h">
+    <h2 id="new-h">New read</h2>
+    <form id="form">
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a page image">
+        <div id="drop-text">Drop a page image here, or click to choose<br><span class="hint">JPEG, PNG, TIFF, WebP · up to 40 MB</span></div>
+        <img id="preview" alt="" hidden>
+      </div>
+      <input type="file" id="file" accept="image/*" class="sr" aria-label="Page image">
+
+      <label class="field" id="engine-l">Model</label>
+      <div class="seg" role="radiogroup" aria-labelledby="engine-l">
+        <input type="radio" name="engine" id="e-bodhan" value="bodhan" checked><label for="e-bodhan">Bodhan</label>
+        <input type="radio" name="engine" id="e-patram" value="patram"><label for="e-patram">Patram</label>
+      </div>
+      <div class="hint" id="engine-hint"></div>
+
+      <label class="field" id="harness-l">Harness</label>
+      <div class="seg" role="radiogroup" aria-labelledby="harness-l">
+        <input type="radio" name="harness" id="h-on" value="true" checked><label for="h-on" id="h-on-l">On</label>
+        <input type="radio" name="harness" id="h-off" value="false"><label for="h-off">Off</label>
+      </div>
+      <div class="hint" id="harness-hint"></div>
+
+      <label class="field" for="precision">Precision</label>
+      <select id="precision"></select>
+      <div class="hint" id="precision-hint"></div>
+
+      <label class="field" for="script">Script of the page</label>
+      <select id="script">
+        <option value="">Devanagari (Hindi, Marathi, …)</option>
+        <option value="beng">Bengali</option>
+        <option value="guru">Gurmukhi (Punjabi)</option>
+        <option value="gujr">Gujarati</option>
+        <option value="orya">Odia</option>
+      </select>
+
+      <button class="btn primary" id="run" type="submit" disabled>Read the page</button>
+      <div id="form-msg" role="status" aria-live="polite"></div>
+      <div id="env-msg"></div>
+    </form>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:16px;min-width:0">
+    <div class="card" aria-labelledby="jobs-h">
+      <div class="row"><h2 id="jobs-h" style="margin:0">Reads</h2>
+        <span class="hint" id="state"></span></div>
+      <div class="jobs" id="jobs" style="margin-top:10px"><div class="empty">No reads yet.</div></div>
+    </div>
+    <div class="card" id="view" aria-live="polite"><div class="empty">Choose a read to see its result.</div></div>
+  </section>
+</main>
+<footer id="foot"></footer>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const state = { health: null, file: null, jobs: [], selected: null, resultFor: null, timer: null, tab: "text" };
+const ENGINE_HINT = {
+  bodhan: "Bodhan indic-ocr (0.9B): built for Indian-language documents, printed and handwritten.",
+  patram: "BharatGen Patram 1.5 (7.8B): a general document model. Needs about 10 GB of free memory and is much slower.",
+};
+const HARNESS_HINT = {
+  bodhan: { true: "Full harness: finds the boxes and tables, reads them piece by piece, double-checks unsure reads.",
+            false: "The model card's pipeline: layout, then one read per block." },
+  patram: { true: "Whole page first: reads the page in one go; uses the harness only if that read gets stuck.",
+            false: "One read of the whole page with Patram's OCR prompt." },
+};
+const PRECISION_HINT = {
+  float32: "Most accurate; most memory.", bfloat16: "Half the memory of float32; may differ slightly.",
+  int8: "Least memory. Built from the official weights on your computer.",
+};
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+const engine = () => document.querySelector("input[name=engine]:checked").value;
+const harness = () => document.querySelector("input[name=harness]:checked").value === "true";
+
+async function api(path, opts = {}) {
+  if (opts.method && opts.method !== "GET") opts.headers = { ...(opts.headers || {}), "X-Indic-OCR": "1" };
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let msg = r.status + " " + r.statusText;
+    try { const j = await r.json(); if (j.detail) msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch {}
+    throw new Error(msg);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+function refreshForm() {
+  const e = engine();
+  $("engine-hint").textContent = ENGINE_HINT[e];
+  $("h-on-l").textContent = e === "patram" ? "Whole page first" : "On";
+  $("harness-hint").textContent = HARNESS_HINT[e][harness()];
+  const precisions = state.health ? state.health.engines[e].precisions : (e === "patram" ? ["int8", "bfloat16"] : ["float32", "bfloat16", "int8"]);
+  const sel = $("precision"), prev = sel.value;
+  sel.replaceChildren(...precisions.map((p, i) => el("option", { value: p }, p + (i === 0 ? " (default)" : ""))));
+  if (precisions.includes(prev)) sel.value = prev;
+  $("precision-hint").textContent = PRECISION_HINT[sel.value] || "";
+  const env = $("env-msg"); env.replaceChildren();
+  if (state.health) {
+    const pe = state.health.engines.patram;
+    if (e === "patram" && !pe.ready)
+      env.append(el("div", { class: "notice bad" }, "Patram is not set up yet. In a terminal run ", el("code", {}, "indic-ocr-harness setup patram"), ", then reload this page."));
+    if (state.health.engines.needs_token)
+      env.append(el("div", { class: "notice warn" }, "No Hugging Face token found. Both models are gated: accept their terms on huggingface.co, then set ", el("code", {}, "HF_TOKEN"), " or run ", el("code", {}, "hf auth login"), " before the first download."));
+  }
+  $("run").disabled = !state.file || (e === "patram" && state.health && !state.health.engines.patram.ready);
+}
+
+function setFile(f) {
+  if (!f) return;
+  if (!f.type.startsWith("image/")) { $("form-msg").textContent = "That is not an image."; return; }
+  state.file = f;
+  const img = $("preview"); img.src = URL.createObjectURL(f); img.hidden = false; img.alt = f.name;
+  $("drop-text").textContent = f.name;
+  $("form-msg").textContent = "";
+  refreshForm();
+}
+
+function fmtTime(s) { if (s == null) return ""; s = Math.round(s); return s < 90 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s"; }
+
+function jobMeta(j) {
+  const parts = [j.spec.label];
+  if (j.status === "running") {
+    parts.push(j.stage + (j.message ? ": " + j.message : ""));
+    if (j.tokens) parts.push(j.tokens + " tokens");
+    parts.push(fmtTime(j.elapsed));
+  } else if (j.status === "done") {
+    parts.push(fmtTime(j.elapsed));
+  } else if (j.status === "failed") parts.push((j.error || "").split("\n")[0]);
+  return parts.filter(Boolean).join(" · ");
+}
+
+function renderJobs() {
+  const box = $("jobs");
+  if (!state.jobs.length) { box.replaceChildren(el("div", { class: "empty" }, "No reads yet.")); return; }
+  box.replaceChildren(...state.jobs.map((j) => {
+    const item = el("div", { class: "job" + (j.id === state.selected ? " sel" : ""), tabindex: 0, role: "button",
+                             "aria-label": j.filename + ", " + j.status,
+                             onclick: () => select(j.id), onkeydown: (ev) => { if (ev.key === "Enter") select(j.id); } },
+      el("div", { class: "name", title: j.filename }, j.filename),
+      el("span", { class: "pill " + j.status }, j.status),
+      el("div", { class: "meta" }, jobMeta(j)));
+    if (j.status === "running" || j.status === "queued") item.append(el("div", { class: "progress" }, el("div")));
+    return item;
+  }));
+}
+
+async function select(id) { state.selected = id; state.resultFor = null; renderJobs(); await renderView(); }
+
+function download(id, fmt) { const a = el("a", { href: `/api/jobs/${id}/result?format=${fmt}`, download: "" }); document.body.append(a); a.click(); a.remove(); }
+
+async function renderView() {
+  const view = $("view");
+  const j = state.jobs.find((x) => x.id === state.selected);
+  if (!j) { view.replaceChildren(el("div", { class: "empty" }, "Choose a read to see its result.")); return; }
+  const head = el("div", { class: "row" }, el("h2", { style: "margin:0" }, j.filename),
+    el("div", { class: "row" },
+      (j.status === "running" || j.status === "queued") ? el("button", { class: "btn small", onclick: () => cancelJob(j.id) }, "Cancel") : null,
+      (j.status !== "running") ? el("button", { class: "btn small", onclick: () => deleteJob(j.id) }, "Delete") : null));
+  const kv = el("div", { class: "kv" }, el("span", {}, el("b", {}, "Model: "), j.spec.label), el("span", {}, el("b", {}, "Status: "), j.status));
+  if (j.status !== "done") {
+    const body = j.status === "failed" ? el("div", { class: "notice bad" }, el("pre", { style: "white-space:pre-wrap;margin:0" }, j.error || "failed"))
+      : el("div", { class: "empty" }, j.status === "running" ? jobMeta(j) : j.status === "queued" ? "Waiting for the read before it." : "Cancelled.");
+    view.replaceChildren(head, kv, body);
+    return;
+  }
+  if (state.resultFor !== j.id) {
+    try { state.result = await api(`/api/jobs/${j.id}/result`); state.resultFor = j.id; }
+    catch (e) { view.replaceChildren(head, el("div", { class: "notice bad" }, e.message)); return; }
+  }
+  const r = state.result, s = j.summary || {};
+  kv.append(el("span", {}, el("b", {}, "Time: "), fmtTime(j.elapsed)), el("span", {}, el("b", {}, "Characters: "), s.chars));
+  if (s.page_read) kv.append(el("span", {}, el("b", {}, "Whole-page read: "), s.page_read.accepted === false ? "went wrong (" + (s.page_read.why || "?") + "), harness used" : s.page_read.accepted ? "kept" : "—"));
+  if (s.flags && s.flags.length) kv.append(el("span", {}, el("b", {}, "Flags: "), s.flags.join(", ")));
+  const tabs = ["text", "blocks", "json"].map((t) => el("button", { class: "btn small", "aria-selected": String(state.tab === t), onclick: () => { state.tab = t; renderView(); } }, t === "text" ? "Text" : t === "blocks" ? "Blocks" : "JSON"));
+  let body;
+  if (state.tab === "text") body = el("pre", { class: "out", tabindex: 0 }, r.text || "(no text)");
+  else if (state.tab === "json") body = el("pre", { class: "out", style: "font-family:ui-monospace,monospace;font-size:12.5px" }, JSON.stringify(r, null, 1));
+  else {
+    const blocks = r.blocks || [];
+    body = blocks.length ? el("table", { class: "blocks" }, el("tr", {}, el("th", {}, "#"), el("th", {}, "Type"), el("th", {}, "Text")),
+      blocks.map((b) => el("tr", {}, el("td", {}, b.order), el("td", {}, b.type), el("td", {}, b.text || "")))) : el("div", { class: "empty" }, "No blocks: the page was read in one go.");
+  }
+  const actions = el("div", { class: "row", style: "margin-top:8px;justify-content:flex-start" },
+    el("button", { class: "btn small", onclick: () => navigator.clipboard.writeText(r.text || "").then(() => flash("Copied.")) }, "Copy text"),
+    el("button", { class: "btn small", onclick: () => download(j.id, "md") }, "Download .md"),
+    el("button", { class: "btn small", onclick: () => download(j.id, "txt") }, "Download .txt"),
+    el("button", { class: "btn small", onclick: () => download(j.id, "json") }, "Download .json"));
+  view.replaceChildren(head, kv, el("div", { class: "result" },
+    el("div", {}, el("img", { src: `/api/jobs/${j.id}/image`, alt: "The page: " + j.filename, loading: "lazy" })),
+    el("div", {}, el("div", { class: "tabs", role: "tablist" }, tabs), body, actions)));
+}
+
+function flash(msg) { $("form-msg").textContent = msg; setTimeout(() => { if ($("form-msg").textContent === msg) $("form-msg").textContent = ""; }, 2500); }
+
+async function cancelJob(id) { try { await api(`/api/jobs/${id}/cancel`, { method: "POST" }); await poll(); } catch (e) { flash(e.message); } }
+async function deleteJob(id) {
+  try { await api(`/api/jobs/${id}`, { method: "DELETE" }); if (state.selected === id) state.selected = null; await poll(); await renderView(); }
+  catch (e) { flash(e.message); }
+}
+
+async function submit(ev) {
+  ev.preventDefault();
+  if (!state.file) return;
+  const fd = new FormData();
+  fd.append("file", state.file, state.file.name);
+  fd.append("engine", engine()); fd.append("harness", String(harness()));
+  fd.append("precision", $("precision").value); fd.append("script", $("script").value);
+  $("run").disabled = true; $("form-msg").textContent = "Uploading…";
+  try {
+    const j = await api("/api/jobs", { method: "POST", body: fd });
+    $("form-msg").textContent = "Queued.";
+    state.selected = j.id; state.resultFor = null;
+    await poll();
+  } catch (e) { $("form-msg").replaceChildren(el("div", { class: "notice bad" }, e.message)); }
+  finally { refreshForm(); }
+}
+
+async function poll() {
+  clearTimeout(state.timer);
+  try {
+    state.jobs = await api("/api/jobs");
+    const h = await api("/api/health");
+    const firstHealth = !state.health; state.health = h;
+    if (firstHealth) { $("ver").textContent = "v" + h.version; renderFoot(); refreshForm(); }
+    $("state").textContent = h.loaded ? "In memory: " + h.loaded.label : "No model in memory";
+    renderJobs();
+    const sel = state.jobs.find((x) => x.id === state.selected);
+    if (sel && (sel.status !== "done" || state.resultFor !== sel.id)) await renderView();
+  } catch (e) { $("state").textContent = "Cannot reach the app: " + e.message; }
+  const busy = state.jobs.some((j) => j.status === "running" || j.status === "queued");
+  state.timer = setTimeout(poll, busy ? 1000 : 5000);
+}
+
+function renderFoot() {
+  const h = state.health;
+  $("foot").replaceChildren(...h.attribution.map((a) => el("div", {}, a)), el("div", { style: "margin-top:4px" }, h.license_note));
+}
+
+const drop = $("drop");
+drop.addEventListener("click", () => $("file").click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer.files[0]); });
+$("file").addEventListener("change", (e) => setFile(e.target.files[0]));
+document.querySelectorAll("input[name=engine], input[name=harness]").forEach((i) => i.addEventListener("change", refreshForm));
+$("precision").addEventListener("change", refreshForm);
+$("form").addEventListener("submit", submit);
+refreshForm();
+poll();
+</script>
+</body>
+</html>
