@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "indic-ocr-harness"
 dynamic = ["version"]
-description = "Training-free OCR harness around the open-weights Bodhan indic-ocr model: zoom, seam strips, verified re-reads, votes."
+description = "Training-free OCR harness around the open-weights Bodhan indic-ocr model, with BharatGen Patram 1.5 and a local app."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -42,7 +42,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "build>=1.2", "twine>=5"]
+dev = ["pytest>=8", "ruff>=0.6", "build>=1.2", "twine>=5", "psutil>=5.9"]
 
 [project.scripts]
 indic-ocr-harness = "indic_ocr_harness.cli:main"
@@ -61,12 +61,15 @@ version = { attr = "indic_ocr_harness._version.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-indic_ocr_harness = ["py.typed"]
+indic_ocr_harness = ["py.typed", "patram/requirements.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
-markers = ["model: needs the Bodhan snapshot (set INDIC_OCR_HARNESS_MODEL)"]
+markers = [
+    "model: needs the Bodhan snapshot (set INDIC_OCR_HARNESS_MODEL)",
+    "patram: needs the Patram snapshot and environment (set INDIC_OCR_PATRAM_MODEL)",
+]
 
 [tool.ruff]
 line-length = 128

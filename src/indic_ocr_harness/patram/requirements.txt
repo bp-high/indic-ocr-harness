@@ -1,0 +1,16 @@
+# The Patram worker's environment (`indic-ocr-harness setup patram`). Pinned to what Patram 1.5 was validated with:
+# its trust_remote_code modelling targets transformers 4.57.6.
+torch==2.10.0
+torchvision==0.25.0
+transformers==4.57.6
+tokenizers==0.22.2
+huggingface_hub==0.36.2
+accelerate==1.16.0
+safetensors==0.8.0
+einops==0.8.2
+psutil>=5.9
+# the harness's own model-free core (its text rules run in the worker)
+numpy>=1.26
+pillow>=10.0.1
+opencv-python-headless>=4.8
+rapidfuzz>=3.0
