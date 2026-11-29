@@ -22,6 +22,10 @@ back to the model card's own read.
 | Post-processing | LaTeX → plain text, script mapping, repeated passages cut | — |
 | Flags | degenerate reads, rejected zooms, serial-number breaks, odd dates, odd cell counts | sidecar only; the text is unchanged |
 
+It also runs BharatGen's [Patram 1.5 7B](https://huggingface.co/bharatgenai/Patram1.5-7B), with or without the
+harness, and comes with a [local web app](docs/APP.md) for trying both models on your own pages (natively or with
+Docker).
+
 ## Install
 
 Requires Python ≥ 3.11. Install torch first, for your hardware. The CPU wheels are much smaller:
@@ -81,6 +85,39 @@ indic-ocr-harness show-config                                       # the defaul
   - `replace(script="beng")` switches the page script to Bengali; Gurmukhi, Gujarati and Oriya are also supported.
   - Every field is documented in [`config.py`](src/indic_ocr_harness/config.py).
 
+### Two models, with or without the harness
+
+```python
+from indic_ocr_harness import OCR
+
+with OCR("bodhan", harness=True) as ocr:  # or harness=False: the model card's pipeline
+    print(ocr.read("page.jpg").text)
+
+with OCR("patram", harness=True) as ocr:  # whole page first; harness=False: one whole-page read
+    page = ocr.read("page.jpg")
+    print(page.text, page.page_read["accepted"])  # False: the whole-page read got stuck and the harness took over
+```
+
+```bash
+indic-ocr-harness read page.jpg --engine bodhan --precision int8      # a quarter of float32's memory
+indic-ocr-harness setup patram                                        # Patram's own Python environment, once
+indic-ocr-harness read page.jpg --engine patram                       # whole page first
+indic-ocr-harness read page.jpg --engine patram --no-harness          # one whole-page read
+indic-ocr-harness app                                                 # the local web app (pip install "indic-ocr-harness[app]")
+indic-ocr-harness doctor                                              # what is installed and set up
+```
+
+- **Patram with the harness means "whole page first".** Shown small crops, Patram invents text. It reads whole pages
+  better, so the harness only steps in when that read loops, hits the token cap or is degenerate. Its layout still
+  comes from Bodhan's layout model, so this mode needs Bodhan's snapshot too.
+- **Patram runs in its own process and Python environment.** Its modelling code needs transformers 4.57.6, and Bodhan
+  needs 5.7.0. `indic-ocr-harness setup patram` creates that environment, and the harness talks to it over a local
+  socket.
+- **int8.** Patram's decoder is quantised to int8 on your computer the first time it loads (15.6 GB → ~9 GB of
+  memory), and the result is kept in the data directory. Bodhan's `int8` precision quantises in memory at load. No
+  weights are redistributed.
+- Design and trade-offs: [docs/ENGINES.md](docs/ENGINES.md). The app and Docker: [docs/APP.md](docs/APP.md).
+
 ### Speed
 
 The harness costs about twice the model card's recognizer time on CPU. A dense handwritten page takes minutes on 4
@@ -104,6 +141,8 @@ cores.
   - the prohibited uses of §10 apply to everyone.
 
   Read the license itself before deploying.
+- **Patram 1.5** is under Apache-2.0, and its repository is gated (BharatGen collects your contact details). The
+  harness downloads it with your token. The int8 weights it derives stay on your computer.
 - See [NOTICE](NOTICE).
 
 ## Limitations
@@ -113,14 +152,17 @@ cores.
 - **Images.** Pages are read as stored: no EXIF rotation, no dewarping, no orientation detection.
 - **Accuracy.** The remaining error is mostly recognition inside blocks (handwritten names, table cells). A
   training-free harness cannot fix that; fine-tuning the recognizer can.
-- **Validation.** Only CPU and transformers were validated.
+- **Validation.** Only CPU and transformers were validated. The Apple GPU (`--device mps`) and CUDA paths run but
+  are untested.
+- **Patram** is slow on a CPU (minutes per page, up to an hour when whole page first falls back to the harness) and
+  needs ~12 GB of memory.
 
 ## Development
 
 ```bash
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
-pytest                       # model-free; the model-gated tests run when INDIC_OCR_HARNESS_MODEL is set
+pytest                       # model-free; -m model / -m patram / -m browser select the gated groups
 ruff check . && ruff format --check .
 ```
 

@@ -5,7 +5,9 @@ src/indic_ocr_harness/
   api.py              Harness: the facade (load models lazily, read pages, layouts in and out)
   config.py           HarnessConfig / ZoomConfig / VoteConfig; the default config and PLAIN
   results.py          PageResult / BlockResult (+ JSON records)
-  cli.py              indic-ocr-harness read | show-config | download
+  engines.py          OCR / EngineSpec: Bodhan or Patram, with or without the harness, behind one read()
+  quant.py            Int8Linear: int8 weight-only linear layers (shared by both engines and both environments)
+  cli.py              indic-ocr-harness read | setup | prepare | doctor | app | download | show-config
   errors.py
   model/              everything that touches the Bodhan model
     bodhan.py         snapshot resolution (pinned revision, gated repo) + BodhanRuntime, the only adapter to Bodhan's code
@@ -17,13 +19,22 @@ src/indic_ocr_harness/
     flags.py          the uncertainty sidecar
   text/               model-free text rules (loops, degeneracy, LaTeX, scripts, alignment, tables, dates)
   image/              model-free image operations (line height, seam strips, grid extent)
+  patram/             BharatGen Patram 1.5 in its own worker process and environment (see ENGINES.md)
+    client.py         PatramWorker (process, socket protocol, cancel) + PatramRecognizer (a Recognizer)
+    worker.py         the worker's server loop        ┐ run in the Patram environment
+    model.py          loading, int8 cache, reads      ┘ (transformers 4.57.6)
+    env.py            the worker environment: locate, create (`setup patram`), check
+  app/                the local web app: FastAPI server, job queue, one-page UI (static/index.html)
 ```
+
+[ENGINES.md](ENGINES.md) covers the engines, the Patram worker, int8 weights, the app and Docker.
 
 ## Layers and dependencies
 
 `text/` and `image/` are pure functions over strings and numpy arrays. They import nothing from the rest of the
 package and nothing heavy: numpy, OpenCV and rapidfuzz only. `pipeline/` composes them with a `Recognizer`.
-`model/` owns torch, transformers and Bodhan's code. Importing the package does not import torch. The recognizer
+`model/` owns torch, transformers and Bodhan's code. Importing the package does not import torch, transformers or
+FastAPI (`tests/test_imports.py`). The recognizer
 loads on the first read the cache cannot answer, and the layout model on the first page without a given layout.
 
 ```

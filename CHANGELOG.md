@@ -47,6 +47,48 @@ another Indic script give the same output as 0.1.0.
     loop: a filled-in ledger form looped to the cap in a batch of 8 and read cleanly alone.
   - The solo read is cached under its own key. With the option off, every read is unchanged.
 
+### Engines, Patram, int8 and the local app
+
+- **`OCR`**: one entry point for Bodhan or BharatGen Patram 1.5 7B, with or without the harness
+  (`OCR("patram", harness=True).read(page)`). `EngineSpec` names the combination. See `docs/ENGINES.md`.
+  - Patram with the harness is **whole page first**: one whole-page read, with the block pipeline only when it
+    loops, hits the cap or is degenerate.
+  - Patram without the harness is that one read, returned as is.
+  - Through a copy of the benchmark's read cache, `OCR("patram", harness=True)` reproduced the benchmark's
+    whole-page-first output on all 53 pages (field records, government records, handwritten paragraphs and the fresh
+    set), including the 10 pages that fell back to the blocks.
+- **Patram runs in a worker process** with its own Python environment. Its modelling code needs transformers 4.57.6,
+  and Bodhan needs 5.7.0.
+  - `PatramRecognizer` is a `Recognizer` whose reads go to the worker over an authenticated Unix socket. Read
+    cache, budgets, bans and gates are unchanged.
+  - Progress is reported per 16 tokens, and a read can be cancelled.
+  - A read stops, keeping its text, when memory runs low. A dead worker is reported with its log and replaced on the
+    next request.
+  - `indic-ocr-harness setup patram` creates the environment from pinned requirements (uv when available).
+    `INDIC_OCR_PATRAM_PYTHON` points to your own.
+- **int8 weights, made locally** (`quant.Int8Linear`; one scale per output channel). No weights are redistributed.
+  - Patram's decoder (6.5B of 7.8B parameters) is quantised while its shards load. The result is written once to
+    the data directory (9 GB, streamed to disk) and loaded from there afterwards.
+  - Bodhan: new recognizer precision `dtype="int8"` (CLI `--precision int8`), with the decoder's linear layers in
+    int8. On our benchmark pages it reads as well as float32 and uses 15–30% less recognizer time:
+    - 25 handwritten paragraphs: 92.6% of characters right either way, with or without the harness;
+    - 8 field records, without the harness: 75.5% (float32 74.8%), with 74% of key details (float32 72%).
+- **The local app**: `indic-ocr-harness app` (extra `[app]`), a one-page UI on 127.0.0.1.
+  - Upload a page, choose the model, the harness and the precision, and follow the read's progress. Cancel, compare,
+    and download text, Markdown or JSON.
+  - Jobs run one at a time, with one engine in memory, and are kept on disk.
+  - It shows the attribution notice Bodhan's license requires.
+  - Guide: `docs/APP.md`.
+- **Docker**: `docker compose up --build`. The image (`docker/Dockerfile`) holds both Python environments and no
+  weights. The weights and the int8 cache live in a volume. The image runs as a non-root user with a health check,
+  and the port is published on 127.0.0.1 only.
+- **CLI**:
+  - `read --engine patram`, `--no-harness` (same as `--plain`) and `--precision`;
+  - new commands: `setup patram`, `prepare bodhan|patram`, `doctor` (what is installed and ready), `app` and
+    `download patram`.
+- `Recognizer.cancel_event`: set it to stop a read within a token (`ReadCancelled`). New errors: `EngineError` and
+  `ReadCancelled`.
+
 ## 0.1.0 (2026-10-21)
 
 First release.
