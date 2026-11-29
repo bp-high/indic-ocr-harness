@@ -12,7 +12,15 @@ repairs, votes, date harvesting). Built with IndicOCR from Bodhan AI / AI4Bharat
 from ._version import __version__
 from .api import Harness, load_image
 from .config import PLAIN, HarnessConfig, PageFirstConfig, VoteConfig, ZoomConfig
-from .errors import CacheMissError, HarnessError, IncompatibleEnvironmentError, ModelUnavailableError
+from .engines import ENGINES, OCR, EngineSpec
+from .errors import (
+    CacheMissError,
+    EngineError,
+    HarnessError,
+    IncompatibleEnvironmentError,
+    ModelUnavailableError,
+    ReadCancelled,
+)
 from .model.bodhan import ATTRIBUTION, DEFAULT_REPO, PINNED_REVISION
 from .model.cache import JsonFileCache, ReadCache
 from .results import BlockResult, PageResult
@@ -20,10 +28,14 @@ from .results import BlockResult, PageResult
 __all__ = [
     "ATTRIBUTION",
     "DEFAULT_REPO",
+    "ENGINES",
+    "OCR",
     "PINNED_REVISION",
     "PLAIN",
     "BlockResult",
     "CacheMissError",
+    "EngineError",
+    "EngineSpec",
     "Harness",
     "HarnessConfig",
     "HarnessError",
@@ -33,6 +45,7 @@ __all__ = [
     "PageFirstConfig",
     "PageResult",
     "ReadCache",
+    "ReadCancelled",
     "VoteConfig",
     "ZoomConfig",
     "__version__",
