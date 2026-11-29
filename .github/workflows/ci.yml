@@ -50,3 +50,32 @@ jobs:
           assert any(n.endswith("indic_ocr_harness/py.typed") for n in wheel)
           print(len(wheel), "files in the wheel,", len(sdist), "in the sdist")
           PY
+
+  browser:
+    # the app's page in Chromium, against a stand-in engine (tests/test_app_browser.py)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[dev,app]" playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: pytest -m browser -v
+
+  docker:
+    # builds the image (both Python environments; the build fails if either cannot import its model code)
+    # and checks that the app starts and answers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f docker/Dockerfile -t indic-ocr-harness:ci .
+      - name: Start the app and check its health endpoint
+        run: |
+          docker run -d --name ocr -p 127.0.0.1:8000:8000 indic-ocr-harness:ci
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8000/api/health && break; sleep 2; done
+          curl -fs http://127.0.0.1:8000/api/health | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['engines']['patram']['ready'], d; print(d['version'])"
+          curl -fs http://127.0.0.1:8000/ | grep -q "Indic OCR Bench"
+          docker logs ocr
