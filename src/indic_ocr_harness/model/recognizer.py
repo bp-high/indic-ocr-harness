@@ -29,7 +29,7 @@ import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from ..errors import CacheMissError, IncompatibleEnvironmentError
+from ..errors import CacheMissError, IncompatibleEnvironmentError, ReadCancelled
 from ..text.loops import loop_tail, looped, trim_loop
 from ..text.scripts import ban_chars
 from .cache import ReadCache, Record, read_key
@@ -41,7 +41,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-DTYPES = ("float32", "bfloat16", "float16")
+DTYPES = ("float32", "bfloat16", "float16", "int8")
+"""Recognizer precisions. ``int8``: the language decoder's linear layers as int8 weights (``quant.Int8Linear``), the
+rest (vision tower, tied embedding and head) in bf16; about a quarter of float32's memory."""
 _TOKENIZER_PROBE = "दिनांक 20-5-25 को ग्राम संगठन की बैठक हुई। বাজার 4510"
 
 
@@ -52,8 +54,9 @@ class Recognizer:
         runtime: the loaded Bodhan snapshot.
         cache: where reads are stored and looked up.
         dtype: ``"float32"`` (default), ``"bfloat16"`` (faster on CPUs with AMX and on
-            GPUs) or None for the checkpoint's own dtype (bf16, without a dtype tag in the cache key). Different
-            dtypes give slightly different reads: never mix them in one comparison.
+            GPUs), ``"int8"`` (int8 decoder weights, bf16 elsewhere: least memory) or None for the checkpoint's own
+            dtype (bf16, without a dtype tag in the cache key). Different dtypes give slightly different reads: never
+            mix them in one comparison.
         device: torch device for the recognizer.
         max_new_tokens: the token cap of a read (the model card's 2,048).
         loop_stop: stop reads that are already looping (speed only).
@@ -92,6 +95,8 @@ class Recognizer:
         self._vocab: list[str] | None = None
         self._special: set[int] = set()
         self.stats = {"reads": 0, "cached": 0, "tokens": 0, "seconds": 0.0, "solo_retries": 0, "solo_kept": 0}
+        self.cancel_event: Any = None
+        """A ``threading.Event``: when set, the read in progress raises ``ReadCancelled`` at its next token."""
 
     # -- model ----------------------------------------------------------------------------------------------- #
     @property
@@ -105,7 +110,13 @@ class Recognizer:
 
             t = time.time()
             rec = self.rt.recognizer_backend(self.max_new, self.device)
-            if self.dtype:
+            if self.dtype == "int8":
+                from ..quant import quantize_linears
+
+                rec.model.to(torch.bfloat16)
+                info = quantize_linears(rec.model, lambda name, _: ".language_model." in f".{name}.")
+                log.info("recognizer: %d decoder layers in int8 (%.2fB parameters)", info["layers"], info["params"] / 1e9)
+            elif self.dtype:
                 # Loaded in the checkpoint dtype and then cast.
                 rec.model.to(getattr(torch, self.dtype))
             _check_tokenizer(rec.processor.tokenizer)
@@ -230,7 +241,15 @@ class Recognizer:
         plen = inputs["input_ids"].shape[-1]
         glp = GreedyLogProb()
         stops: dict[int, int] = {}
-        criteria = None
+        cancel = self.cancel_event
+
+        class Cancel(StoppingCriteria):
+            def __call__(self, input_ids: Any, scores: Any, **kw: Any) -> Any:
+                if cancel is not None and cancel.is_set():
+                    raise ReadCancelled("the read was cancelled")
+                return torch.zeros(input_ids.shape[0], dtype=torch.bool, device=input_ids.device)
+
+        criteria = StoppingCriteriaList([Cancel()])
         if self.loop_stop:
             tok = rec.processor.tokenizer
 
@@ -252,7 +271,7 @@ class Recognizer:
                             done[r] = True
                     return done
 
-            criteria = StoppingCriteriaList([LoopStop()])
+            criteria.append(LoopStop())
         with torch.inference_mode():
             seqs = rec.model.generate(
                 **inputs,

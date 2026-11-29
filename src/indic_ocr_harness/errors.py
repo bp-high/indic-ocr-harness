@@ -15,3 +15,11 @@ class IncompatibleEnvironmentError(HarnessError):
 
 class CacheMissError(HarnessError):
     """A read was not in the cache and the recognizer is disabled (``allow_compute=False``)."""
+
+
+class ReadCancelled(HarnessError):
+    """A read was cancelled (``OCR.cancel()``)."""
+
+
+class EngineError(HarnessError):
+    """An engine failed to load or run (for Patram: its worker could not start, reported an error, or died)."""

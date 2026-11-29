@@ -72,7 +72,7 @@ def test_json_file_cache_round_trip(tmp_path):
 
 def test_dtype_validation():
     with pytest.raises(ValueError, match="dtype"):
-        Recognizer(fake_runtime(), ReadCache(), dtype="int8")
+        Recognizer(fake_runtime(), ReadCache(), dtype="int4")
 
 
 class BatchSensitive(ScriptedRecognizer):
